@@ -7,9 +7,17 @@ from io import BytesIO
 from data_manager import DataManager
 
 # Configure logging
-logging.basicConfig(level=logging.DEBUG)
+logging.basicConfig(level=logging.DEBUG, force=True)
 
-app = Flask(__name__)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+app = Flask(
+    __name__,
+    template_folder=os.path.join(BASE_DIR, 'templates'),
+    static_folder=os.path.join(BASE_DIR, 'static')
+)
+
+# Ensure data directory exists on startup
+os.makedirs('data', exist_ok=True)
 app.secret_key = os.environ.get("SESSION_SECRET", "your-secret-key-here")
 
 # Initialize data manager
@@ -862,6 +870,39 @@ def export_tasks():
         logging.error(f"Export tasks error: {e}")
         flash('حدث خطأ في تصدير البيانات', 'error')
         return redirect(url_for('tasks'))
+
+
+@app.route('/health')
+def health():
+    # quick templates check
+
+@app.route('/templates-check')
+def templates_check():
+    try:
+        tdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'templates')
+        files = []
+        if os.path.isdir(tdir):
+            for root, dirs, fnames in os.walk(tdir):
+                for f in fnames:
+                    files.append(os.path.relpath(os.path.join(root, f), tdir))
+        return jsonify({'templates_dir': tdir, 'files': files}), 200
+    except Exception as e:
+        logging.exception('templates-check failed')
+        return jsonify({'error': str(e)}), 500
+
+    try:
+        # simple check: return counts length of current datasets
+        employees = data_manager.get_employees()
+        ambulances = data_manager.get_ambulances()
+        return jsonify({
+            "status": "ok",
+            "employees": len(employees),
+            "ambulances": len(ambulances)
+        }), 200
+    except Exception as e:
+        logging.exception("Health check failed")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
